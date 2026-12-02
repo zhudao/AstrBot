@@ -148,6 +148,7 @@ const isChatPath = computed(
   () => route.path === "/chat" || route.path.startsWith("/chat/"),
 );
 const isOnboardingPath = computed(() => route.path === "/chat/onboarding");
+const showMobileMenu = computed(() => smAndDown.value && !isOnboardingPath.value);
 const isDarkTheme = computed(
   () => theme.global.current.value.dark || customizer.uiTheme.includes("Dark"),
 );
@@ -494,16 +495,16 @@ function getVersion() {
   statsApi
     .version()
     .then((res) => {
-      botCurrVersion.value = "v" + (res.data.data.version || "");
-      dashboardCurrentVersion.value = res.data.data?.dashboard_version || "";
+      const { status, data } = res.data;
+      if (status !== "ok" || !data) return;
+
+      botCurrVersion.value = "v" + (data.version || "");
+      dashboardCurrentVersion.value = data.dashboard_version || "";
       commonStore.setAstrBotVersion(
-        res.data.data.version || "",
-        res.data.data?.dashboard_version || undefined,
+        data.version || "",
+        data.dashboard_version || undefined,
       );
-      const change_pwd_hint = res.data.data?.change_pwd_hint;
-      const md5_pwd_hint = res.data.data?.md5_pwd_hint;
-      const password_upgrade_required =
-        res.data.data?.password_upgrade_required;
+      const { change_pwd_hint, md5_pwd_hint, password_upgrade_required } = data;
       if (change_pwd_hint || md5_pwd_hint || password_upgrade_required) {
         dialog.value = true;
         accountWarning.value = true;
@@ -528,7 +529,15 @@ function getVersion() {
         } else {
           localStorage.removeItem("password_upgrade_required");
         }
-      } else {
+      } else if (
+        change_pwd_hint === false &&
+        md5_pwd_hint === false &&
+        password_upgrade_required === false
+      ) {
+        if (accountWarning.value) {
+          dialog.value = false;
+          accountWarning.value = false;
+        }
         accountWarningMd5.value = false;
         accountWarningUpgrade.value = false;
         localStorage.removeItem("change_pwd_hint");
@@ -1097,6 +1106,7 @@ onMounted(async () => {
     :class="{
       'chat-mode-header': isChatPath,
       'chat-mode-header--dark': isChatPath && isDarkTheme,
+      'top-header--browser-menu': showMobileMenu && !isDesktopReleaseMode,
       'top-header--window-controls-inset': smAndDown || isOnboardingPath,
     }"
     :absolute="isChatPath"
@@ -1104,9 +1114,8 @@ onMounted(async () => {
   >
     <!-- Mobile: open the navigation drawer (sidebars become temporary overlays). -->
     <v-btn
-      v-if="$vuetify.display.smAndDown && !isOnboardingPath"
+      v-if="showMobileMenu"
       class="header-menu-btn"
-      :class="{ 'header-menu-btn--browser': !isDesktopReleaseMode }"
       icon
       rounded="lg"
       variant="text"
@@ -1152,6 +1161,7 @@ onMounted(async () => {
         rounded="sm"
         icon
         :title="tm('workspaceFiles.open')"
+        :aria-pressed="chatHeader.workspaceFilesOpen"
         @click="chatHeader.TOGGLE_WORKSPACE_FILES"
       >
         <v-icon size="20">
@@ -2212,7 +2222,9 @@ onMounted(async () => {
   color: rgb(var(--v-theme-on-surface));
 }
 
-.workspace-files-trigger--active {
+/* Outranks `.top-header .header-actions .v-btn`, which clears every header
+   button's background, so an open panel's button stays highlighted. */
+.top-header .header-actions .v-btn.workspace-files-trigger--active {
   background: rgba(var(--v-theme-on-surface), 0.08) !important;
 }
 
@@ -2610,6 +2622,10 @@ html[data-astrbot-desktop-platform='macos'] .top-header.chat-mode-header.chat-mo
   padding-inline-end: 24px !important;
 }
 
+.top-header.top-header--browser-menu .v-toolbar__content {
+  padding-inline-start: 8px;
+}
+
 /* On macOS the traffic lights overlay the toolbar when there is no permanent sidebar. */
 html[data-astrbot-desktop-platform='macos'] .top-header--window-controls-inset .v-toolbar__content {
   padding-inline-start: 74px !important;
@@ -2626,8 +2642,8 @@ html[data-astrbot-desktop-platform='macos'] .top-header--window-controls-inset .
   color: rgba(var(--v-theme-on-surface), 0.9);
 }
 
-.top-header .v-toolbar__content > .header-menu-btn--browser:first-child {
-  margin-inline-start: -12px;
+.top-header--browser-menu .v-toolbar__content > .header-menu-btn:first-child {
+  margin-inline-start: 0;
   margin-inline-end: 12px;
 }
 
