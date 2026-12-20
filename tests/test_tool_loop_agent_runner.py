@@ -1031,8 +1031,9 @@ async def test_hooks_called_with_max_step(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("model", ["gemini-3", "gemini-helium"])
 async def test_gemini_parallel_tool_responses_own_their_images(
-    runner, provider_request, mock_provider, mock_hooks, tmp_path, monkeypatch
+    model, runner, provider_request, mock_provider, mock_hooks, tmp_path, monkeypatch
 ):
     from base64 import b64encode
     from io import BytesIO
@@ -1077,9 +1078,7 @@ async def test_gemini_parallel_tool_responses_own_their_images(
     await collect_events(runner.step())
 
     history = gemini._ensure_message_to_dicts(runner.run_context.messages)
-    contents = await gemini._prepare_conversation(
-        {"model": "gemini-3", "messages": history}
-    )
+    contents = await gemini._prepare_conversation({"model": model, "messages": history})
     parts = contents[-1].parts
     responses = [p.function_response for p in parts if p.function_response]
     for color, response in zip(colors, responses, strict=True):
@@ -2918,6 +2917,72 @@ async def test_event_journal_records_requests_tools_and_final_context(
         assert history[-1]["content"] == [{"type": "text", "text": "final"}]
     finally:
         await db.engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ack_lost", [False, True], ids=["before-commit", "lost-ack"])
+async def test_failed_assistant_append_settles_once(
+    runner,
+    mock_provider,
+    provider_request,
+    mock_tool_executor,
+    mock_hooks,
+    database,
+    monkeypatch,
+    ack_lost,
+):
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from astrbot.core.agent.conversation_events import (
+        ConversationEventWriter,
+        ConversationPersistenceError,
+    )
+
+    store = database.conversation_store
+    conv = await store.create(umo="owner", platform_id="p")
+    writer = ConversationEventWriter(store, await store.read(conv.conversation_id))
+    await writer.start_turn({})
+    mock_provider.should_call_tools = False
+    await runner.reset(
+        provider=mock_provider,
+        request=provider_request,
+        run_context=ContextWrapper(context=None),
+        tool_executor=mock_tool_executor,
+        agent_hooks=mock_hooks,
+        streaming=False,
+        conversation_event_sink=writer.consume,
+    )
+    append = store.append
+    fault = SQLAlchemyError("interrupted write")
+
+    async def fail_once(cid, drafts, **kwargs):
+        if any(
+            d["type"] == "message.appended"
+            and d["payload"].get("status") == "completed"
+            for d in drafts
+        ):
+            monkeypatch.setattr(store, "append", append)
+            if ack_lost:
+                await append(cid, drafts, **kwargs)
+            raise fault
+        return await append(cid, drafts, **kwargs)
+
+    monkeypatch.setattr(store, "append", fail_once)
+    with pytest.raises(ConversationPersistenceError) as caught:
+        await collect_events(runner.step_until_done(3))
+    assert caught.value.__cause__ is fault
+    await writer.finish_turn("failed")
+    events = await store.events(conv.conversation_id)
+    replies = [
+        e
+        for e in events
+        if e.type == "message.appended" and e.payload["message"]["role"] == "assistant"
+    ]
+    assert mock_provider.call_count == 1
+    assert len(replies) == 1
+    assert not replies[0].payload["message"].get("_no_save")
+    assert events[-1].type == "turn.finished"
+    assert events[-1].payload["status"] == "failed"
 
 
 @pytest.mark.asyncio
