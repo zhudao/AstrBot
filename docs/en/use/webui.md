@@ -21,6 +21,7 @@ These paths use the current default sidebar with a fixed menu order. Extension i
 | Config → System Config | System Settings → General, Appearance, Network, or Security, depending on the setting |
 | Gear and update icons on plugin cards | Installed → **Configure** or **Update to** at the bottom of the card |
 | Book icon on installed plugin cards or the Documentation section | Click the card → **Overview** (when documentation is available) |
+| **Plugin Handlers** tab on plugin details | **Handlers** tab (shows the existing handlers, plus permission info for local SDK plugins) |
 | Installed or AstrBot Plugin Market breadcrumb on plugin details | **Back to Installed** or **Back to Plugin Market** |
 | Repository and documentation URLs in the plugin info table | On **Info**, a single link appears with the plugin details. Multiple links appear under **Related links**. Select a contributor’s name for their homepage or the envelope icon for email |
 | Repository button in the plugin market | GitHub icon at the bottom right of the market card |
@@ -315,7 +316,7 @@ The workbench button at the right of the ChatUI header opens a reading and visua
 
 Tabs sit in the main header. Drag the left divider to resize, expand for full-screen reading, or hide and reopen using the same header control. All tabs, including resident plugin views and New workbench, belong to their chat session. Switching sessions restores its tabs, selected view, and open/hidden state. This is a new entry point and does not replace standalone plugin pages in the extensions sidebar.
 
-See [Workbench page](../dev/star/guides/plugin-views/workbench.md) for plugin development.
+To build a workbench page, see the [SDK](../dev/sdk-star/guides/plugin-views/workbench.md) or [In-Process](../dev/star/guides/plugin-views/workbench.md) guide.
 
 
 The workbench remembers open tabs, the active tab, visibility, and width. Closed tabs stay closed after a reload; use the compact entry in a chat message to reopen one. New tool results can still open new tabs, while loading older messages does not expand the workbench.
